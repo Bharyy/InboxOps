@@ -17,4 +17,5 @@ reports/*.json
 htmlcov/
 .mypy_cache/
 .claude/
-tests/
+.env.example
+GUIDE.md
