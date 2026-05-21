@@ -30,11 +30,16 @@ def health_check(session: Session = Depends(get_db)):
     except Exception:
         pass
 
+    ai_status = "ok" if settings.effective_llm_api_key else "no_key_fallback_only"
+
     return {
         "status": "healthy" if db_ok else "degraded",
         "env": settings.app_env,
         "services": {
             "database": "ok" if db_ok else "error",
+            "ai": ai_status,
+            "ai_provider": settings.llm_provider,
+            "ai_model": settings.effective_llm_model,
             "gmail_mcp": "ok" if gmail_ok else "unavailable",
             "notion_mcp": "ok" if notion_ok else "unavailable",
         },

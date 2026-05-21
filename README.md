@@ -61,7 +61,12 @@ app/
 ### Prerequisites
 
 - Python 3.11+
-- An Anthropic API key ([get one here](https://console.anthropic.com/))
+- An LLM API key from any supported provider (all have free tiers except Anthropic):
+  - **Groq** (recommended, free) — https://console.groq.com/keys
+  - **Gemini** (free) — https://aistudio.google.com/apikey
+  - **OpenAI** — https://platform.openai.com/api-keys
+  - **Anthropic** — https://console.anthropic.com/
+- No key? The system still runs using its built-in rule-based fallback classifier.
 
 ### Setup
 
@@ -78,8 +83,21 @@ pip install -e ".[dev]"
 
 # Configure environment
 cp .env.example .env
-# Edit .env with your ANTHROPIC_API_KEY
+# Edit .env — set LLM_PROVIDER (groq | gemini | openai | anthropic) and LLM_API_KEY
 ```
+
+### Switching AI providers
+
+The classifier and drafter work with any supported provider — just edit `.env`:
+
+```bash
+LLM_PROVIDER=groq          # or: gemini | openai | anthropic
+LLM_API_KEY=your-key-here  # key for the chosen provider
+LLM_MODEL=                 # optional; blank uses the provider's default model
+```
+
+Groq and Gemini are OpenAI-compatible and used via the `openai` SDK; Anthropic
+uses its native SDK. The choice is transparent to the rest of the app.
 
 ### Run
 

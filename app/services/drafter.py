@@ -1,7 +1,6 @@
-import anthropic
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from app.core.config import get_settings
+from app.core.llm import get_llm
 from app.core.logging import get_logger
 from app.models.classification import EmailCategory
 
@@ -16,11 +15,6 @@ Sign off as "The InboxOps Team"."""
 
 
 class DrafterService:
-    def __init__(self):
-        settings = get_settings()
-        self.client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        self.model = settings.classifier_model
-
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
     def draft_reply(
         self,
@@ -39,14 +33,11 @@ class DrafterService:
 
         logger.info("drafting_reply", sender=sender, tone=tone)
 
-        response = self.client.messages.create(
-            model=self.model,
-            max_tokens=400,
+        reply_body = get_llm().complete_text(
             system=DRAFT_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": user_prompt}],
+            user=user_prompt,
+            max_tokens=400,
         )
-
-        reply_body = response.content[0].text.strip()
         reply_subject = f"Re: {subject}" if not subject.lower().startswith("re:") else subject
 
         logger.info("draft_complete", reply_length=len(reply_body))

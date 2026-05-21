@@ -1,9 +1,6 @@
-import json
-
-import anthropic
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from app.core.config import get_settings
+from app.core.llm import get_llm
 from app.core.logging import get_logger
 from app.models.classification import EmailCategory
 from app.schemas.classification import ClassificationResult
@@ -24,59 +21,52 @@ Categories:
 Analyze the sender, subject, and body to determine the category.
 Consider the tone, urgency, and business context."""
 
-CLASSIFICATION_TOOL = {
-    "name": "classify_email",
-    "description": "Classify an email into a business category",
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "category": {
-                "type": "string",
-                "enum": [c.value for c in EmailCategory],
-                "description": "The email category",
-            },
-            "confidence": {
-                "type": "number",
-                "minimum": 0.0,
-                "maximum": 1.0,
-                "description": "Confidence score between 0 and 1",
-            },
-            "reasoning": {
-                "type": "string",
-                "description": "Brief explanation for the classification (1-2 sentences)",
-            },
+CLASSIFICATION_TOOL_NAME = "classify_email"
+CLASSIFICATION_TOOL_DESCRIPTION = "Classify an email into a business category"
+CLASSIFICATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "category": {
+            "type": "string",
+            "enum": [c.value for c in EmailCategory],
+            "description": "The email category",
         },
-        "required": ["category", "confidence", "reasoning"],
+        "confidence": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0,
+            "description": "Confidence score between 0 and 1",
+        },
+        "reasoning": {
+            "type": "string",
+            "description": "Brief explanation for the classification (1-2 sentences)",
+        },
     },
+    "required": ["category", "confidence", "reasoning"],
 }
 
 
 class ClassifierService:
-    def __init__(self):
-        settings = get_settings()
-        self.client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        self.model = settings.classifier_model
-
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
     def classify(self, sender: str, subject: str, body: str) -> ClassificationResult:
         email_text = f"From: {sender}\nSubject: {subject}\n\n{body[:3000]}"
 
         logger.info("classifying_email", sender=sender, subject=subject[:80])
 
-        response = self.client.messages.create(
-            model=self.model,
-            max_tokens=300,
+        # Resolved lazily so the rule-based fallback works without a key.
+        tool_input = get_llm().call_tool(
             system=CLASSIFICATION_PROMPT,
-            tools=[CLASSIFICATION_TOOL],
-            tool_choice={"type": "tool", "name": "classify_email"},
-            messages=[{"role": "user", "content": email_text}],
+            user=email_text,
+            tool_name=CLASSIFICATION_TOOL_NAME,
+            tool_description=CLASSIFICATION_TOOL_DESCRIPTION,
+            parameters=CLASSIFICATION_SCHEMA,
+            max_tokens=300,
         )
 
-        tool_block = next(b for b in response.content if b.type == "tool_use")
         result = ClassificationResult(
-            category=EmailCategory(tool_block.input["category"]),
-            confidence=tool_block.input["confidence"],
-            reasoning=tool_block.input["reasoning"],
+            category=EmailCategory(tool_input["category"]),
+            confidence=tool_input["confidence"],
+            reasoning=tool_input["reasoning"],
         )
 
         logger.info(
